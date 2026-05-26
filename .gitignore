@@ -1,0 +1,5 @@
+*.so
+*.o
+nm-amneziawg-service
+nm-amneziawg-service.conf
+nm-amneziawg-service.name

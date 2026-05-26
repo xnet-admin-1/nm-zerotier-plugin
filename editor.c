@@ -10,7 +10,7 @@
 
 /* ── Editor ── */
 
-typedef struct { GObject parent; GtkWidget *widget, *nwid; } ZtEditor;
+typedef struct { GObject parent; GtkWidget *widget, *nwid, *devid; } ZtEditor;
 typedef struct { GObjectClass parent; } ZtEditorClass;
 static void zt_ed_iface_init(NMVpnEditorInterface *iface);
 G_DEFINE_TYPE_WITH_CODE(ZtEditor, zt_editor, G_TYPE_OBJECT,
@@ -35,23 +35,66 @@ static gboolean zt_ed_update(NMVpnEditor *ed, NMConnection *conn, GError **err) 
     return TRUE;
 }
 
-static void zt_editor_init(ZtEditor *s) {
-    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
-    gtk_widget_set_margin_start(box, 12);
-    gtk_widget_set_margin_end(box, 12);
-    gtk_widget_set_margin_top(box, 12);
-    gtk_widget_set_margin_bottom(box, 12);
+static char *read_device_id(void) {
+    FILE *f = fopen("/var/lib/xnet/identity.public", "r");
+    if (!f) return g_strdup("(not found)");
+    char buf[256] = {0};
+    if (fgets(buf, sizeof(buf), f)) {
+        char *colon = strchr(buf, ':');
+        if (colon) *colon = 0;
+        buf[strcspn(buf, "\n")] = 0;
+    }
+    fclose(f);
+    return g_strdup(buf[0] ? buf : "(empty)");
+}
 
+static void copy_id_cb(GtkButton *btn, gpointer data) {
+    GdkClipboard *cb = gtk_widget_get_clipboard(GTK_WIDGET(btn));
+    gdk_clipboard_set_text(cb, (const char *)data);
+}
+
+static void zt_editor_init(ZtEditor *s) {
+    GtkWidget *nb = gtk_notebook_new();
+
+    /* ── Network tab ── */
+    GtkWidget *nbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
+    gtk_widget_set_margin_start(nbox, 12);
+    gtk_widget_set_margin_end(nbox, 12);
+    gtk_widget_set_margin_top(nbox, 12);
+    gtk_widget_set_margin_bottom(nbox, 12);
     GtkWidget *l = gtk_label_new("Network ID:");
     s->nwid = gtk_entry_new();
     gtk_entry_set_max_length(GTK_ENTRY(s->nwid), 16);
     gtk_widget_set_hexpand(s->nwid, TRUE);
     g_signal_connect(s->nwid, "changed", G_CALLBACK(changed_cb), s);
+    gtk_box_append(GTK_BOX(nbox), l);
+    gtk_box_append(GTK_BOX(nbox), s->nwid);
+    gtk_notebook_append_page(GTK_NOTEBOOK(nb), nbox, gtk_label_new("Network"));
 
-    gtk_box_append(GTK_BOX(box), l);
-    gtk_box_append(GTK_BOX(box), s->nwid);
+    /* ── Identity tab ── */
+    GtkWidget *ibox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    gtk_widget_set_margin_start(ibox, 12);
+    gtk_widget_set_margin_end(ibox, 12);
+    gtk_widget_set_margin_top(ibox, 12);
+    gtk_widget_set_margin_bottom(ibox, 12);
 
-    s->widget = box;
+    char *devid = read_device_id();
+
+    GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    gtk_box_append(GTK_BOX(row), gtk_label_new("Device ID:"));
+    s->devid = gtk_label_new(devid);
+    gtk_label_set_selectable(GTK_LABEL(s->devid), TRUE);
+    gtk_widget_set_hexpand(s->devid, TRUE);
+    gtk_label_set_xalign(GTK_LABEL(s->devid), 0);
+    gtk_box_append(GTK_BOX(row), s->devid);
+    GtkWidget *cpbtn = gtk_button_new_with_label("Copy");
+    g_signal_connect(cpbtn, "clicked", G_CALLBACK(copy_id_cb), devid);
+    gtk_box_append(GTK_BOX(row), cpbtn);
+    gtk_box_append(GTK_BOX(ibox), row);
+
+    gtk_notebook_append_page(GTK_NOTEBOOK(nb), ibox, gtk_label_new("Identity"));
+
+    s->widget = nb;
     g_object_ref_sink(s->widget);
 }
 
